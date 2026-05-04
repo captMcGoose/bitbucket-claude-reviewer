@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: Pod
+spec:
+  # init container runs as root, copies claude binary to a shared emptyDir volume
+  # so the main container can execute it as a non-root user (UID 1000).
+  initContainers:
+    - name: setup-claude
+      image: my.container-registry.com:48087/claude-code:20260302071332
+      command: ['sh', '-c', 'cp /root/.local/bin/claude /shared/bin/claude && chmod 755 /shared/bin/claude']
+      volumeMounts:
+        - name: claude-bin
+          mountPath: /shared/bin
+  containers:
+    - name: claude-code
+      image: my.container-registry.com:48087/claude-code:20260302071332
+      command: ["cat"]
+      tty: true
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+      env:
+        - name: PATH
+          value: '/shared/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+      volumeMounts:
+        - name: claude-bin
+          mountPath: /shared/bin
+      resources:
+        requests:
+          cpu: 500m
+          memory: 512Mi
+        limits:
+          cpu: 2000m
+          memory: 2Gi
+  volumes:
+    - name: claude-bin
+      emptyDir: {}
+  imagePullSecrets:
+  - name: nexus-registry-secret
+  nodeSelector:
+    'node-d2as': 'true'
+  tolerations:
+    - key: 'node-d2as'
+      operator: 'Equal'
+      value: 'true'
+      effect: 'NoSchedule'
